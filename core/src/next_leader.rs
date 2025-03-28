@@ -54,10 +54,35 @@ pub(crate) fn next_leader<F, E>(
 where
     F: FnOnce(&ContactInfo) -> Result<SocketAddr, E>,
 {
-    let leader_pubkey = poh_recorder
-        .read()
-        .unwrap()
-        .leader_after_n_slots(FORWARD_TRANSACTIONS_TO_LEADER_AT_SLOT_OFFSET)?;
+    next_leader_n(
+        cluster_info,
+        poh_recorder,
+        FORWARD_TRANSACTIONS_TO_LEADER_AT_SLOT_OFFSET,
+        port_selector,
+    )
+}
+
+// xxx bji -- added to get the leader n slots after the next leader
+pub(crate) fn next_leader_tpu_vote_maybe_vote_n(
+    cluster_info: &impl LikeClusterInfo,
+    poh_recorder: &RwLock<PohRecorder>,
+    n: u64,
+) -> Option<(Pubkey, std::net::SocketAddr)> {
+    next_leader_n(cluster_info, poh_recorder, n, |node| {
+        node.tpu_vote(Protocol::UDP)
+    })
+}
+
+fn next_leader_n<F, E>(
+    cluster_info: &impl LikeClusterInfo,
+    poh_recorder: &RwLock<PohRecorder>,
+    n: u64,
+    port_selector: F,
+) -> Option<(Pubkey, SocketAddr)>
+where
+    F: FnOnce(&ContactInfo) -> Result<SocketAddr, E>,
+{
+    let leader_pubkey = poh_recorder.read().unwrap().leader_after_n_slots(n)?;
     cluster_info
         .lookup_contact_info(&leader_pubkey, port_selector)?
         .map(|addr| (leader_pubkey, addr))
